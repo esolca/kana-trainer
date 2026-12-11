@@ -118,62 +118,81 @@ function answer(correct) {
   show(pick(key));
 }
 
+function span(cls, text) {
+  var s = document.createElement('span');
+  s.className = cls;
+  if (text) s.textContent = text;
+  return s;
+}
+/* Die Tabelle wird nur beim Start und beim Wechsel Hiragana/Katakana aufgebaut.
+   Sonst passt updateGrid() die bestehenden Buttons an: Fokus und VoiceOver-Position bleiben erhalten. */
+var gridTab = null;
 function buildGrid() {
   var grid = el('grid'), p = S.tab[0] + ':';
-  grid.innerHTML = '';
+  grid.textContent = '';
   ROWS.forEach(function (r) {
     var row = document.createElement('div');
     row.className = 'row';
     var lab = document.createElement('button');
     lab.className = 'rowlabel'; lab.textContent = r[0];
-    lab.setAttribute('data-focus', 'row:' + r[0]);
+    lab.setAttribute('data-row', r[0]);
     lab.setAttribute('aria-label', 'Toggle row ' + r[0]);
-    lab.onclick = function () {
-      var keys = r[1].filter(Boolean).map(function (c) { return p + c[0]; });
-      setMarks(keys, !keys.every(function (k) { return S.marked[k]; }));
-    };
     row.appendChild(lab);
     r[1].forEach(function (c) {
       if (!c) { var v = document.createElement('div'); v.className = 'cell void'; row.appendChild(v); return; }
-      var key = p + c[0], on = !!S.marked[key], tr = !!S.trained[key];
       var b = document.createElement('button');
-      b.className = 'cell' + (tr ? ' trained' : '') + (on ? ' sel' : '');
-      b.setAttribute('data-focus', key);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      if (tr) b.title = on ? 'selected · already trained' : 'already trained';
-      b.innerHTML = (tr ? '<span class="dot"></span>' : '') + '<span class="c jp"></span><span class="r"></span>';
-      b.querySelector('.c').textContent = S.tab === 'hiragana' ? c[1] : c[2];
-      b.querySelector('.r').textContent = c[0];
-      b.onclick = function () { setMarks([key], !S.marked[key]); };
+      b.className = 'cell';
+      b.setAttribute('data-key', p + c[0]);
+      b.appendChild(span('dot'));
+      b.appendChild(span('c jp', S.tab === 'hiragana' ? c[1] : c[2]));
+      b.appendChild(span('r', c[0]));
       row.appendChild(b);
     });
     grid.appendChild(row);
   });
+  gridTab = S.tab;
 }
+function updateGrid() {
+  var cells = el('grid').querySelectorAll('.cell[data-key]');
+  for (var i = 0; i < cells.length; i++) {
+    var b = cells[i], k = b.getAttribute('data-key'), on = !!S.marked[k], tr = !!S.trained[k];
+    b.classList.toggle('sel', on);
+    b.classList.toggle('trained', tr);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (tr) b.title = on ? 'selected · already trained' : 'already trained';
+    else b.removeAttribute('title');
+  }
+}
+/* ein einziger Klick-Handler für alle Zellen und Zeilenknöpfe der Tabelle */
+el('grid').onclick = function (e) {
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (!b) return;
+  var key = b.getAttribute('data-key'), row = b.getAttribute('data-row');
+  if (key) { setMarks([key], !S.marked[key]); return; }
+  ROWS.forEach(function (r) {
+    if (r[0] !== row) return;
+    var p = S.tab[0] + ':', keys = r[1].filter(Boolean).map(function (c) { return p + c[0]; });
+    setMarks(keys, !keys.every(function (k) { return S.marked[k]; }));
+  });
+};
+function setVisible(id, on) { el(id).classList.toggle('hide', !on); }
 
 function render() {
   var selecting = S.phase === 'select', ready = S.phase === 'ready', training = S.phase === 'training';
 
-  el('pickCard').className = 'card pick' + (selecting ? '' : ' hide');
-  if (selecting) {
-    /* die Tabelle wird neu aufgebaut – Tastaturfokus auf dieselbe Zelle zurücksetzen */
-    var a = document.activeElement, fk = a && a.getAttribute ? a.getAttribute('data-focus') : null;
-    buildGrid();
-    if (fk) {
-      var f = el('grid').querySelector('[data-focus="' + fk + '"]');
-      if (f) f.focus();
-    }
-  }
+  if (gridTab !== S.tab) buildGrid();
+  updateGrid();
+  setVisible('pickCard', selecting);
 
   el('eyebrow').textContent = training ? 'Training in progress' : (ready ? 'Training set ready' : 'Character selection');
-  el('backBtn').className = 'link' + (selecting ? ' hide' : '');
+  setVisible('backBtn', !selecting);
   el('backBtn').textContent = training ? 'End training' : 'Change selection';
 
-  el('selectView').className = selecting ? '' : 'hide';
-  el('readyView').className = ready ? '' : 'hide';
-  el('trainView').className = training ? '' : 'hide';
-  el('trainActions').className = 'actions' + (training ? '' : ' hide');
-  el('startBtn').className = 'btn start' + (ready ? '' : ' hide');
+  setVisible('selectView', selecting);
+  setVisible('readyView', ready);
+  setVisible('trainView', training);
+  setVisible('trainActions', training);
+  setVisible('startBtn', ready);
 
   if (ready) {
     el('setPrev').textContent = S.set.slice(0, 3).map(function (k) { return info(k).char; }).join(' ') || 'あ';
@@ -201,26 +220,26 @@ function render() {
   var nt = Object.keys(S.trained).filter(function (k) { return S.trained[k]; }).length;
   el('historyText').textContent = nt + ' of ' + TOTAL + ' characters already trained';
 
-  el('tabH').className = 'tab' + (S.tab === 'hiragana' ? ' on' : '');
-  el('tabK').className = 'tab' + (S.tab === 'katakana' ? ' on' : '');
+  el('tabH').classList.toggle('on', S.tab === 'hiragana');
+  el('tabK').classList.toggle('on', S.tab === 'katakana');
   el('tabH').setAttribute('aria-pressed', S.tab === 'hiragana' ? 'true' : 'false');
   el('tabK').setAttribute('aria-pressed', S.tab === 'katakana' ? 'true' : 'false');
 }
 
 /* Bestätigungsdialog für Master-Reset und Statistik-Reset */
 var confirmAction = null, confirmReturn = null;
-function confirmOpen() { return !/\bhide\b/.test(el('confirm').className); }
+function confirmOpen() { return !el('confirm').classList.contains('hide'); }
 function openConfirm(title, text, label, action) {
   el('confirmTitle').textContent = title;
   el('confirmText').textContent = text;
   el('okBtn').textContent = label;
   confirmAction = action;
   confirmReturn = document.activeElement;
-  el('confirm').className = 'overlay';
+  el('confirm').classList.remove('hide');
   el('cancelBtn').focus();
 }
 function closeConfirm() {
-  el('confirm').className = 'overlay hide';
+  el('confirm').classList.add('hide');
   confirmAction = null;
   if (confirmReturn && confirmReturn.focus) confirmReturn.focus();
   confirmReturn = null;
