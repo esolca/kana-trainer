@@ -105,6 +105,7 @@
   .cell .c { font-size: 26px; line-height: 1; }
   .cell .r { font-size: 10.5px; letter-spacing: 0.05em; color: var(--faint); }
   .cell .dot { position: absolute; top: 7px; right: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--dot); }
+  .cell:not(.trained) .dot { display: none; }
   .cell.trained { border-color: var(--trained-line); background: var(--trained-bg); }
   .cell.trained .r { color: var(--trained-text); }
   .cell.sel { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
